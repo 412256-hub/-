@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>互動式幸運大轉盤</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700&display=swap');
+        body {
+            font-family: 'Noto+Sans+TC', sans-serif;
+            background-color: #f3f4f6;
+        }
+        .wheel-container {
+            position: relative;
+            width: 100%;
+            max-width: 500px;
+            aspect-ratio: 1;
+        }
+        #wheel-canvas {
+            width: 100%;
+            height: 100%;
+        }
+        .pointer {
+            position: absolute;
+            top: -20px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 40px;
+            height: 50px;
+            background: #ef4444;
+            clip-path: polygon(50% 100%, 0% 0%, 100% 0%);
+            z-index: 10;
+            filter: drop-shadow(0 4px 6px rgba(0,0,0,0.2));
+        }
+        .spin-button:disabled {
+            background-color: #9ca3af;
+            cursor: not-allowed;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col items-center py-10 px-4">
+
+    <div class="max-w-4xl w-full grid grid-cols-1 lg:grid-cols-2 gap-8 items-start">
+        
+        <!-- 左側：轉盤顯示區 -->
+        <div class="flex flex-col items-center bg-white p-6 rounded-2xl shadow-xl">
+            <h1 class="text-3xl font-bold mb-6 text-gray-800">幸運大轉盤</h1>
+            
+            <div class="wheel-container">
+                <div class="pointer"></div>
+                <canvas id="wheel-canvas"></canvas>
+            </div>
+
+            <button id="spin-btn" class="spin-button mt-8 px-12 py-4 bg-indigo-600 hover:bg-indigo-700 text-white text-xl font-bold rounded-full transition-all transform active:scale-95 shadow-lg">
+                開始旋轉！
+            </button>
+            
+            <div id="result-display" class="mt-6 text-2xl font-bold text-indigo-600 h-8"></div>
+        </div>
+
+        <!-- 右側：設定區 -->
+        <div class="bg-white p-6 rounded-2xl shadow-xl">
+            <h2 class="text-xl font-bold mb-4 text-gray-700 border-b pb-2">自定義選項</h2>
+            
+            <div id="options-list" class="space-y-3 max-h-[400px] overflow-y-auto mb-4 pr-2">
+                <!-- 選項會在此動態生成 -->
+            </div>
+
+            <button id="add-option-btn" class="w-full py-2 border-2 border-dashed border-gray-300 rounded-lg text-gray-500 hover:bg-gray-50 transition-colors">
+                + 新增選項
+            </button>
+
+            <div class="mt-8">
+                <h3 class="font-bold text-gray-600 mb-2">快速操作</h3>
+                <div class="flex gap-2">
+                    <button id="reset-btn" class="px-4 py-2 bg-gray-200 hover:bg-gray-300 rounded-lg text-gray-700 transition-colors">重置轉盤</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('wheel-canvas');
+        const ctx = canvas.getContext('2d');
+        const spinBtn = document.getElementById('spin-btn');
+        const optionsList = document.getElementById('options-list');
+        const addOptionBtn = document.getElementById('add-option-btn');
+        const resultDisplay = document.getElementById('result-display');
+        const resetBtn = document.getElementById('reset-btn');
+
+        let options = [
+            { text: '大獎', color: '#FFD700' },
+            { text: '再來一次', color: '#4F46E5' },
+            { text: '銘謝惠顧', color: '#94A3B8' },
+            { text: '小禮物', color: '#EC4899' },
+            { text: '折價券', color: '#10B981' },
+            { text: '免運費', color: '#F59E0B' }
+        ];
+
+        let startAngle = 0;
+        let isSpinning = false;
+        const colors = ['#4F46E5', '#10B981', '#F59E0B', '#EF4444', '#EC4899', '#8B5CF6', '#06B6D4'];
+
+        function init() {
+            // 設定 Canvas 高解析度
+            const size = 500;
+            canvas.width = size * window.devicePixelRatio;
+            canvas.height = size * window.devicePixelRatio;
+            ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+            
+            renderOptionsUI();
+            drawWheel();
+        }
+
+        function drawWheel() {
+            const size = 500;
+            const centerX = size / 2;
+            const centerY = size / 2;
+            const radius = size / 2 - 20;
+            const arc = (2 * Math.PI) / options.length;
+
+            ctx.clearRect(0, 0, size, size);
+
+            options.forEach((opt, i) => {
+                const angle = startAngle + i * arc;
+                
+                // 畫扇形
+                ctx.beginPath();
+                ctx.fillStyle = opt.color;
+                ctx.moveTo(centerX, centerY);
+                ctx.arc(centerX, centerY, radius, angle, angle + arc);
+                ctx.lineTo(centerX, centerY);
+                ctx.fill();
+                ctx.strokeStyle = '#ffffff';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+
+                // 畫文字
+                ctx.save();
+                ctx.translate(centerX, centerY);
+                ctx.rotate(angle + arc / 2);
+                ctx.textAlign = "right";
+                ctx.fillStyle = "#ffffff";
+                ctx.font = "bold 20px 'Noto Sans TC'";
+                ctx.shadowBlur = 4;
+                ctx.shadowColor = "rgba(0,0,0,0.5)";
+                ctx.fillText(opt.text, radius - 30, 10);
+                ctx.restore();
+            });
+
+            // 畫中心圓
+            ctx.beginPath();
+            ctx.arc(centerX, centerY, 15, 0, 2 * Math.PI);
+            ctx.fillStyle = "#ffffff";
+            ctx.fill();
+            ctx.stroke();
+        }
+
+        function spin() {
+            if (isSpinning || options.length === 0) return;
+
+            isSpinning = true;
+            spinBtn.disabled = true;
+            resultDisplay.textContent = "";
+
+            const spinDuration = 4000; // 4秒
+            const rotationCount = 10 + Math.random() * 5; // 旋轉圈數
+            const targetRotation = rotationCount * 2 * Math.PI;
+            const startTime = performance.now();
+            const initialAngle = startAngle;
+
+            function animate(currentTime) {
+                const elapsed = currentTime - startTime;
+                const progress = Math.min(elapsed / spinDuration, 1);
+
+                // Easing function: Out Cubic
+                const easeOut = 1 - Math.pow(1 - progress, 3);
+                
+                startAngle = initialAngle + targetRotation * easeOut;
+                drawWheel();
+
+                if (progress < 1) {
+                    requestAnimationFrame(animate);
+                } else {
+                    finishSpin();
+                }
+            }
+
+            requestAnimationFrame(animate);
+        }
+
+        function finishSpin() {
+            isSpinning = false;
+            spinBtn.disabled = false;
+
+            // 計算結果 (指針在正上方 -PI/2)
+            const arc = (2 * Math.PI) / options.length;
+            const normalizedAngle = (startAngle % (2 * Math.PI));
+            const pointerAngle = (1.5 * Math.PI - normalizedAngle + 2 * Math.PI) % (2 * Math.PI);
+            const index = Math.floor(pointerAngle / arc) % options.length;
+            
+            const winner = options[index];
+            resultDisplay.textContent = `恭喜獲得：${winner.text}！`;
+            
+            // 慶祝特效
+            confetti({
+                particleCount: 150,
+                spread: 70,
+                origin: { y: 0.6 }
+            });
+        }
+
+        function renderOptionsUI() {
+            optionsList.innerHTML = '';
+            options.forEach((opt, i) => {
+                const div = document.createElement('div');
+                div.className = 'flex items-center gap-2 animate-fadeIn';
+                div.innerHTML = `
+                    <input type="color" value="${opt.color}" 
+                        class="w-8 h-8 rounded border-none cursor-pointer"
+                        onchange="updateOptionColor(${i}, this.value)">
+                    <input type="text" value="${opt.text}" 
+                        class="flex-1 px-3 py-1 border rounded focus:ring-2 focus:ring-indigo-300 outline-none"
+                        onchange="updateOptionText(${i}, this.value)">
+                    <button onclick="removeOption(${i})" 
+                        class="p-1 text-red-500 hover:bg-red-50 rounded transition-colors">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                        </svg>
+                    </button>
+                `;
+                optionsList.appendChild(div);
+            });
+        }
+
+        window.updateOptionText = (i, val) => {
+            options[i].text = val || '未命名';
+            drawWheel();
+        };
+
+        window.updateOptionColor = (i, val) => {
+            options[i].color = val;
+            drawWheel();
+        };
+
+        window.removeOption = (i) => {
+            if (options.length <= 2) {
+                alert('轉盤至少需要兩個選項！');
+                return;
+            }
+            options.splice(i, 1);
+            renderOptionsUI();
+            drawWheel();
+        };
+
+        addOptionBtn.onclick = () => {
+            const newColor = colors[options.length % colors.length];
+            options.push({ text: `新選項 ${options.length + 1}`, color: newColor });
+            renderOptionsUI();
+            drawWheel();
+            // 自動滾動到底部
+            optionsList.scrollTop = optionsList.scrollHeight;
+        };
+
+        resetBtn.onclick = () => {
+            options = [
+                { text: '大獎', color: '#FFD700' },
+                { text: '再來一次', color: '#4F46E5' },
+                { text: '銘謝惠顧', color: '#94A3B8' },
+                { text: '小禮物', color: '#EC4899' },
+                { text: '折價券', color: '#10B981' },
+                { text: '免運費', color: '#F59E0B' }
+            ];
+            startAngle = 0;
+            renderOptionsUI();
+            drawWheel();
+            resultDisplay.textContent = "";
+        };
+
+        spinBtn.onclick = spin;
+
+        // 初始化
+        init();
+
+    </script>
+</body>
+</html>
